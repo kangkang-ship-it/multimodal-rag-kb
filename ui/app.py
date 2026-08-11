@@ -42,10 +42,10 @@ st.set_page_config(
 
 @st.cache_resource
 def init_pipeline():
-    """初始化 RAG 管线（缓存，只初始化一次）。"""
+    """初始化 RAG 管线（API 模式优先，不可用时降级 direct）。"""
     settings.ensure_dirs()
-    from core.pipeline import RAGPipeline
-    return RAGPipeline()
+    from api.client import get_pipeline
+    return get_pipeline()
 
 
 def init_session_state():
@@ -310,31 +310,29 @@ with tab3:
     if st.button("🔍 搜索", type="primary") and search_query:
         with st.spinner("检索中..."):
             try:
-                retrieval_result = pipeline.retrieval_pipeline.search(
+                retrieval_result = pipeline.search(
                     query=search_query,
                     kb_names=[search_kb],
                     top_k=search_top_k,
-                    enable_rewrite=False,
                     enable_rerank=True,
                 )
 
-                docs = retrieval_result["documents"]
+                docs = retrieval_result["results"]
                 timing = retrieval_result.get("timing", {})
 
                 st.info(f"共找到 {len(docs)} 条结果 ({timing.get('total_ms', 0):.0f}ms)")
 
-                for i, (doc, score) in enumerate(docs, 1):
-                    source = doc.metadata.get("source", "未知")
-                    source_name = source.split("/")[-1].split("\\")[-1] if source else "未知"
-                    page = doc.metadata.get("page_number")
+                for i, doc in enumerate(docs, 1):
+                    source_name = doc.get("source_name", "未知")
+                    page = doc.get("page_number")
 
                     with st.container(border=True):
                         title = f"**{i}. {source_name}**"
                         if page:
                             title += f" — 第{page}页"
-                        title += f" (相关度: {score:.4f})"
+                        title += f" (相关度: {doc.get('score', 0):.4f})"
                         st.markdown(title)
-                        st.text(doc.page_content[:500])
+                        st.text(doc.get("content", "")[:500])
 
             except Exception as e:
                 st.error(f"检索失败: {str(e)}")

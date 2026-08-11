@@ -200,5 +200,47 @@ class TestConversationMemory:
         assert len(history) <= 4
 
 
+class TestEmbedderFactory:
+    """Embedder 工厂逻辑测试（Mock 模型下载）。"""
+
+    @pytest.fixture(autouse=True)
+    def mock_sentence_transformer(self, monkeypatch):
+        """避免实际下载模型。"""
+        import core.embedder
+        from unittest.mock import MagicMock
+        mock_st = MagicMock()
+        mock_st.get_sentence_embedding_dimension.return_value = 512
+        mock_st.encode.return_value = MagicMock(tolist=lambda: [[0.1] * 512])
+        monkeypatch.setattr(core.embedder, "SentenceTransformer", lambda *a, **kw: mock_st)
+
+    def test_local_returned(self):
+        from core.embedder import EmbedderFactory, LocalEmbedder
+        embedder = EmbedderFactory.create("local", use_cache=False)
+        assert isinstance(embedder, LocalEmbedder)
+        assert embedder.dimension == 512
+
+    def test_zhipu_falls_back_to_local(self):
+        from core.embedder import EmbedderFactory, LocalEmbedder
+        embedder = EmbedderFactory.create("zhipu", use_cache=False)
+        assert isinstance(embedder, LocalEmbedder)
+
+    def test_unknown_falls_back_to_local(self):
+        from core.embedder import EmbedderFactory, LocalEmbedder
+        embedder = EmbedderFactory.create("unknown_provider", use_cache=False)
+        assert isinstance(embedder, LocalEmbedder)
+
+    def test_dashscope_without_key_falls_back(self):
+        """未配置 DashScope Key 时自动回退到本地。"""
+        from core.embedder import EmbedderFactory, LocalEmbedder
+        from config.settings import settings
+        old_key = settings.dashscope_api_key
+        settings.dashscope_api_key = ""
+        try:
+            embedder = EmbedderFactory.create("dashscope", use_cache=False)
+            assert isinstance(embedder, LocalEmbedder)
+        finally:
+            settings.dashscope_api_key = old_key
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

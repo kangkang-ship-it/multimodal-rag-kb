@@ -257,7 +257,23 @@ class LocalEmbedder(BaseEmbedder):
 
         self.model_name = model_name or settings.local_embedding_model
         self.batch_size = batch_size
-        self._model = SentenceTransformer(self.model_name, device=device)
+
+        # 设置 HuggingFace 下载超时，避免网络不可达时无限挂起
+        if "HF_HUB_DOWNLOAD_TIMEOUT" not in os.environ:
+            os.environ["HF_HUB_DOWNLOAD_TIMEOUT"] = "15"  # 15 秒超时
+
+        try:
+            self._model = SentenceTransformer(self.model_name, device=device)
+        except (OSError, RuntimeError) as e:
+            raise RuntimeError(
+                f"无法加载本地 Embedding 模型 '{self.model_name}'。\n"
+                f"可能原因：\n"
+                f"  1. 网络不可达 HuggingFace（请检查网络/VPN）\n"
+                f"  2. 首次使用需下载模型（~400MB，请确保网络通畅）\n"
+                f"  3. 可设置 HF_ENDPOINT=https://hf-mirror.com 使用镜像\n"
+                f"原始错误: {e}"
+            ) from e
+
         self._dimension = self._model.get_sentence_embedding_dimension()
         self._cache = cache or EmbeddingCache()
 

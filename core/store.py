@@ -406,9 +406,9 @@ class KnowledgeBaseStore:
 
     def delete_kb(self, kb_name: str) -> bool:
         """删除整个知识库。"""
-        self.vector.delete_collection(kb_name)
+        ok_vector = self.vector.delete_collection(kb_name)
         self.bm25.delete_index(kb_name)
-        return True
+        return ok_vector
 
     # ---- 查询 ----
 

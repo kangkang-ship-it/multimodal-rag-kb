@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from langchain_core.documents import Document
@@ -270,6 +271,10 @@ class ReRanker:
         """延迟加载模型（首次使用时加载）。"""
         if self._model is None:
             try:
+                # 设置 HuggingFace 下载超时
+                if "HF_HUB_DOWNLOAD_TIMEOUT" not in os.environ:
+                    os.environ["HF_HUB_DOWNLOAD_TIMEOUT"] = "15"
+
                 from FlagEmbedding import FlagReranker
                 self._model = FlagReranker(
                     self.model_name,
@@ -281,6 +286,12 @@ class ReRanker:
                 logger.warning(
                     "FlagEmbedding 未安装，使用简单相似度回退。"
                     "安装: pip install FlagEmbedding"
+                )
+                self._use_fallback = True
+            except (OSError, RuntimeError) as e:
+                logger.warning(
+                    f"BGE Reranker 模型加载失败（网络不可达？）: {e}\n"
+                    "使用简单相似度回退。可设置 HF_ENDPOINT=https://hf-mirror.com 使用镜像。"
                 )
                 self._use_fallback = True
         return self._model

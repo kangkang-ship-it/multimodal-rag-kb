@@ -1,0 +1,55 @@
+# ============================================================
+# 多模态 RAG 知识库问答系统 — Docker Compose
+#
+# 启动: docker compose up -d
+# 查看: http://localhost:8501
+# 停止: docker compose down
+# ============================================================
+
+services:
+  api:
+    build: .
+    container_name: rag-api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./storage:/app/storage
+      - ./config:/app/config
+      - ./core:/app/core
+      - ./api:/app/api
+      - ./ui:/app/ui
+    env_file:
+      - .env
+    environment:
+      - RAG_API_MODE=api
+      # HuggingFace 镜像加速（国内用户）
+      - HF_ENDPOINT=${HF_ENDPOINT:-https://huggingface.co}
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  ui:
+    build: .
+    container_name: rag-ui
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./storage:/app/storage
+      - ./config:/app/config
+      - ./core:/app/core
+      - ./ui:/app/ui
+      - ./api:/app/api
+    env_file:
+      - .env
+    environment:
+      - RAG_API_MODE=api
+      - HF_ENDPOINT=${HF_ENDPOINT:-https://huggingface.co}
+    command: streamlit run ui/app.py --server.port 8501 --server.address 0.0.0.0
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
